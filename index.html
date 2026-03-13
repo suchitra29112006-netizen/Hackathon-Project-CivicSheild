@@ -1,0 +1,858 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CivicShield – Governance Continuity & Self-Healing API</title>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg-color: #03070b;
+            --panel-bg: rgba(10, 20, 30, 0.6);
+            --panel-border: rgba(0, 255, 136, 0.15);
+            --text-main: #e2e8f0;
+            --text-muted: #64748b;
+            --neon-green: #00ff88;
+            --alert-red: #ff3366;
+            --alert-orange: #ffaa00;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', sans-serif;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            transition: box-shadow 0.3s ease;
+        }
+
+        body.emergency-mode {
+            animation: borderPulse 1.5s infinite;
+            box-shadow: inset 0 0 50px rgba(255, 51, 102, 0.8);
+        }
+
+        @keyframes borderPulse {
+            0% { box-shadow: inset 0 0 20px rgba(255, 51, 102, 0.5); }
+            50% { box-shadow: inset 0 0 80px rgba(255, 51, 102, 0.9); }
+            100% { box-shadow: inset 0 0 20px rgba(255, 51, 102, 0.5); }
+        }
+
+        @keyframes flashRed {
+            0% { color: var(--alert-red); text-shadow: 0 0 10px var(--alert-red); }
+            50% { color: #8a1a35; text-shadow: none; }
+            100% { color: var(--alert-red); text-shadow: 0 0 10px var(--alert-red); }
+        }
+
+        @keyframes glowGreen {
+            0% { text-shadow: 0 0 5px var(--neon-green); }
+            50% { text-shadow: 0 0 20px var(--neon-green); }
+            100% { text-shadow: 0 0 5px var(--neon-green); }
+        }
+
+        header {
+            text-align: center;
+            padding: 20px;
+            background: linear-gradient(180deg, rgba(0, 255, 136, 0.05) 0%, transparent 100%);
+            border-bottom: 1px solid var(--panel-border);
+        }
+
+        h1 {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 2rem;
+            color: var(--neon-green);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-bottom: 5px;
+        }
+
+        h2 {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            font-weight: 400;
+            letter-spacing: 1px;
+        }
+
+        .container {
+            flex: 1;
+            padding: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .glass-panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid var(--panel-border);
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .glass-panel::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 2px;
+            background: linear-gradient(90deg, transparent, var(--neon-green), transparent);
+            opacity: 0.3;
+        }
+
+        .panel-title {
+            font-family: 'Share Tech Mono', monospace;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            margin-bottom: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .top-bar {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+        }
+
+        .stat-box {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 15px;
+        }
+
+        .stat-value {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 2rem;
+            margin-top: 5px;
+        }
+
+        .color-green { color: var(--neon-green); text-shadow: 0 0 10px rgba(0, 255, 136, 0.5); }
+        .color-orange { color: var(--alert-orange); text-shadow: 0 0 10px rgba(255, 170, 0, 0.5); }
+        .color-red { color: var(--alert-red); text-shadow: 0 0 10px rgba(255, 51, 102, 0.5); }
+        .color-main { color: var(--text-main); }
+        .flashing { animation: flashRed 1s infinite; }
+        .active-badge { animation: glowGreen 2s infinite; color: var(--neon-green); }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        .metric-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        .metric-row:last-child {
+            border-bottom: none;
+        }
+
+        .metric-label { color: var(--text-muted); }
+        .metric-val { font-size: 1.2rem; }
+
+        .chart-container {
+            position: relative;
+            height: 200px;
+            width: 100%;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 15px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            background: rgba(0, 255, 136, 0.1);
+            color: var(--neon-green);
+            border: 1px solid var(--neon-green);
+            padding: 10px 20px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.9rem;
+            cursor: pointer;
+            border-radius: 4px;
+            transition: all 0.2s ease;
+            text-transform: uppercase;
+            flex: 1;
+            min-width: 150px;
+        }
+
+        button:hover:not(:disabled) {
+            background: var(--neon-green);
+            color: #000;
+            box-shadow: 0 0 15px var(--neon-green);
+        }
+
+        button.btn-danger {
+            background: rgba(255, 51, 102, 0.1);
+            color: var(--alert-red);
+            border-color: var(--alert-red);
+        }
+
+        button.btn-danger:hover:not(:disabled) {
+            background: var(--alert-red);
+            color: #000;
+            box-shadow: 0 0 15px var(--alert-red);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            border-color: var(--text-muted);
+            color: var(--text-muted);
+            box-shadow: none;
+        }
+
+        .log-container {
+            height: 250px;
+            overflow-y: auto;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px;
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .log-container::-webkit-scrollbar { width: 8px; }
+        .log-container::-webkit-scrollbar-track { background: transparent; }
+        .log-container::-webkit-scrollbar-thumb { background: var(--panel-border); border-radius: 4px; }
+
+        .log-entry {
+            display: grid;
+            grid-template-columns: 100px 80px 1fr;
+            gap: 15px;
+            padding: 4px 0;
+            border-bottom: 1px dashed rgba(255,255,255,0.05);
+        }
+
+        .log-entry.status-200 .log-status { color: var(--neon-green); }
+        .log-entry.status-429 .log-status { color: var(--alert-orange); }
+        .log-entry.status-500 .log-status, .log-entry.status-503 .log-status { color: var(--alert-red); }
+
+        .sim-results {
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-top: 10px;
+        }
+
+        /* Upgraded Injection Panel Styles */
+        .progress-bar-container {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            margin-bottom: 15px;
+            overflow: hidden;
+            position: relative;
+        }
+
+        .progress-bar {
+            height: 100%;
+            width: 0%;
+            background: var(--neon-green);
+            box-shadow: 0 0 10px var(--neon-green);
+            transition: width 0.1s linear;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 10px;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .stat-item {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .stat-item .metric-label {
+            font-size: 0.7rem;
+            letter-spacing: 1px;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+
+        .warning-badge {
+            text-align: center;
+            font-family: 'Share Tech Mono', monospace;
+            font-size: 0.85rem;
+            background: rgba(255, 170, 0, 0.1);
+            border: 1px solid var(--alert-orange);
+            padding: 6px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+            text-transform: uppercase;
+        }
+
+        @keyframes pulseGlow {
+            0% { box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3), inset 0 0 5px rgba(0, 255, 136, 0.0); border-color: var(--panel-border); }
+            50% { box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3), inset 0 0 40px rgba(0, 255, 136, 0.3); border-color: rgba(0, 255, 136, 0.5); }
+            100% { box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3), inset 0 0 5px rgba(0, 255, 136, 0.0); border-color: var(--panel-border); }
+        }
+
+        .panel-pulse {
+            animation: pulseGlow 1.5s infinite !important;
+        }
+
+        @media (max-width: 900px) {
+            .grid-2 { grid-template-columns: 1fr; }
+            .stats-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Governance Continuity Layer</h1>
+        <h2>Ensuring citizen services remain operational under digital stress.</h2>
+    </header>
+
+    <div class="container">
+        <div class="top-bar">
+            <div class="glass-panel stat-box">
+                <div class="panel-title">System Status</div>
+                <div id="connection-status" class="stat-value active-badge">CIVICSHIELD ACTIVE</div>
+                <div id="last-updated" style="font-size: 0.7rem; color: var(--text-muted); margin-top: 5px;">Awaiting telemetry...</div>
+            </div>
+            <div class="glass-panel stat-box">
+                <div class="panel-title">System Risk Level</div>
+                <div id="risk-level" class="stat-value color-green">LOW</div>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="glass-panel">
+                <div class="panel-title">System Section <span>[ NODE CORE ]</span></div>
+                <div class="metric-row">
+                    <span class="metric-label">Active Requests</span>
+                    <span id="sys-active-req" class="metric-val color-green">0</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-label">Heap Usage</span>
+                    <span id="sys-heap" class="metric-val color-green">0%</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-label">Event Loop Lag (P99)</span>
+                    <span id="sys-loop-lag" class="metric-val color-green">0 ms</span>
+                </div>
+            </div>
+
+            <div class="glass-panel">
+                <div class="panel-title">Engine Section <span>[ TRAFFIC CONTROLLER ]</span></div>
+                <div class="metric-row">
+                    <span class="metric-label">Current RPS</span>
+                    <span id="eng-rps" class="metric-val color-green">0</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-label">Engine Mode</span>
+                    <span id="eng-mode" class="metric-val color-green">NORMAL</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-label">Circuit Breaker</span>
+                    <span id="eng-cb" class="metric-val color-green">HEALTHY</span>
+                </div>
+                <div class="metric-row">
+                    <span class="metric-label">Queue Size</span>
+                    <span id="eng-queue" class="metric-val color-green">0</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            <div class="glass-panel">
+                <div class="panel-title">Real-Time Traffic (RPS)</div>
+                <div class="chart-container">
+                    <canvas id="rpsChart"></canvas>
+                </div>
+            </div>
+            <div class="glass-panel">
+                <div class="panel-title">Event Loop Lag (ms)</div>
+                <div class="chart-container">
+                    <canvas id="lagChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid-2">
+            
+            <div class="glass-panel" id="simulation-panel">
+                <div class="panel-title">Traffic Simulation Panel <span>[ INJECTOR ]</span></div>
+                
+                <div class="btn-group">
+                    <button id="btn-200" onclick="simulateTraffic(200)">Simulate 200</button>
+                    <button id="btn-1000" onclick="simulateTraffic(1000)">Simulate 1k</button>
+                    <button id="btn-3000" class="btn-danger" onclick="simulateTraffic(3000)">Emergency Burst (3k)</button>
+                    <button id="btn-cancel" onclick="cancelInjection()" style="display:none; border-color: var(--alert-orange); color: var(--alert-orange);">Abort Inject</button>
+                </div>
+
+                <div id="sim-stats-container" style="display: none;">
+                    <div class="progress-bar-container">
+                        <div id="sim-progress-bar" class="progress-bar"></div>
+                    </div>
+                    
+                    <div id="shedding-warning" class="warning-badge color-orange flashing" style="display: none;">
+                        ⚠️ Load Shedding Active
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-item"><span class="metric-label">Queue Depth</span> <span id="stat-pending" class="color-orange">0</span></div>
+                        <div class="stat-item"><span class="metric-label">Client RPS</span> <span id="stat-rps" class="color-green">0</span></div>
+                        <div class="stat-item"><span class="metric-label">Sent</span> <span id="stat-sent" class="color-main">0</span></div>
+                        <div class="stat-item"><span class="metric-label">Completed</span> <span id="stat-completed" class="color-main">0</span></div>
+                        <div class="stat-item"><span class="metric-label">Success</span> <span id="stat-success" class="color-green">0</span></div>
+                        <div class="stat-item"><span class="metric-label">Failed</span> <span id="stat-failed" class="color-red">0</span></div>
+                    </div>
+                </div>
+
+                <div id="sim-status" class="sim-results">System idle. Ready for injection.</div>
+            </div>
+
+            <div class="glass-panel">
+                <div class="panel-title">Live Log Console <span>[ LATEST 20 ]</span></div>
+                <div id="log-console" class="log-container">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. Constants & Global Configuration ---
+        const API_METRICS_URL = 'https://ub-1073-production.up.railway.app/metrics';
+        const API_SIMULATE_URL = 'https://ub-1073-production.up.railway.app/simulate';
+        const HEADER_KEY = 'DEMO_KEY';
+        const MAX_HISTORY = 15; // 30 seconds at 2s intervals
+        const MAX_LOGS = 20;
+
+        // --- 2. State Management ---
+        let rpsHistory = Array(MAX_HISTORY).fill(0);
+        let lagHistory = Array(MAX_HISTORY).fill(0);
+        let labels = Array(MAX_HISTORY).fill('');
+        let logs = [];
+
+        // Global Injection State
+        let injectionQueue = [];
+        let injectionInterval = null;
+        let uiUpdateInterval = null;
+        let injectionStartTime = 0;
+        let injectionStats = { 
+            total: 0, 
+            sent: 0, 
+            completed: 0, 
+            success: 0, 
+            failed: 0 
+        };
+        
+        let lastFailureRate = 0; // Track client-side failure awareness
+        // --- 3. Chart.js Setup ---
+        Chart.defaults.color = '#64748b';
+        Chart.defaults.font.family = "'Share Tech Mono', monospace";
+        
+        const chartOptions = {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: { duration: 500, easing: 'linear' },
+            scales: {
+                x: { display: false },
+                y: { 
+                    beginAtZero: true,
+                    grid: { color: 'rgba(255,255,255,0.05)' },
+                    border: { display: false }
+                }
+            },
+            plugins: { legend: { display: false }, tooltip: { enabled: false } },
+            elements: { point: { radius: 0 }, line: { tension: 0.4, borderWidth: 2 } }
+        };
+
+        const ctxRps = document.getElementById('rpsChart').getContext('2d');
+        const rpsChart = new Chart(ctxRps, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: rpsHistory,
+                    borderColor: '#00ff88',
+                    backgroundColor: 'rgba(0, 255, 136, 0.1)',
+                    fill: true
+                }]
+            },
+            options: chartOptions
+        });
+
+        const ctxLag = document.getElementById('lagChart').getContext('2d');
+        const lagChart = new Chart(ctxLag, {
+            type: 'line',
+            data: {
+                labels: labels,
+                datasets: [{
+                    data: lagHistory,
+                    borderColor: '#ffaa00',
+                    backgroundColor: 'rgba(255, 170, 0, 0.1)',
+                    fill: true
+                }]
+            },
+            options: chartOptions
+        });
+
+        // --- 4. Utilities ---
+        function getTimestamp() {
+            const now = new Date();
+            return now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+        }
+
+        function getColorClass(value, thresholds, reverse = false) {
+            let color = 'color-green';
+            if (value >= thresholds[1]) color = reverse ? 'color-green' : 'color-red flashing';
+            else if (value >= thresholds[0]) color = 'color-orange';
+            return color;
+        }
+
+        function getCircuitBreakerClass(status) {
+            if (status === 'HEALTHY') return 'color-green';
+            if (status === 'HALF_OPEN') return 'color-orange';
+            return 'color-red flashing';
+        }
+
+        function getEngineModeClass(mode) {
+            if (mode === 'NORMAL') return 'color-green';
+            if (mode === 'ELEVATED' || mode === 'SURGE') return 'color-orange';
+            return 'color-red flashing';
+        }
+
+        // --- 5. Background Metrics Polling & New Risk Logic ---
+        async function updateDashboard() {
+            try {
+                const response = await fetch(API_METRICS_URL, {
+                    headers: { 'x-metrics-key': HEADER_KEY }
+                });
+
+                if (!response.ok) throw new Error('Network error');
+                
+                const data = await response.json();
+                
+                // Connection Status
+                const connEl = document.getElementById('connection-status');
+                connEl.innerText = 'CIVICSHIELD ACTIVE';
+                connEl.className = 'stat-value active-badge';
+                document.getElementById('last-updated').innerText = `Last update: ${getTimestamp()}`;
+
+                // Extract correct backend fields (fallback included for stability)
+                const activeReq = data.activeRequests ?? data.system?.activeRequests ?? 0;
+                const rps = data.engine?.rps || data.currentRPS || 0;
+                const queueSize = data.engine?.queueSize || data.queueSize || 0;
+                const cbStatus = data.engine?.circuitBreakerStatus || data.circuitBreakerStatus || 'HEALTHY';
+                const engineMode = data.engine?.mode || data.engineMode || 'NORMAL';
+                const heapUsage = parseFloat(data.system?.heapUsagePercent || data.system?.heapUsagePercentage || 0);
+                const eventLoopLag = parseFloat(data.system?.eventLoopLagP99Ms || data.system?.eventLoopLagP99 || 0);
+
+                // Update System DOM
+                document.getElementById('sys-active-req').innerText = activeReq;
+                document.getElementById('sys-heap').innerText = `${heapUsage.toFixed(1)}%`;
+                document.getElementById('sys-heap').className = `metric-val ${getColorClass(heapUsage, [75, 90])}`;
+                document.getElementById('sys-loop-lag').innerText = `${eventLoopLag.toFixed(1)} ms`;
+                document.getElementById('sys-loop-lag').className = `metric-val ${getColorClass(eventLoopLag, [50, 150])}`;
+
+                // Update Engine DOM
+                document.getElementById('eng-rps').innerText = rps;
+                document.getElementById('eng-rps').className = `metric-val ${getColorClass(rps, [800, 2000])}`;
+                document.getElementById('eng-mode').innerText = engineMode;
+                document.getElementById('eng-mode').className = `metric-val ${getEngineModeClass(engineMode)}`;
+                document.getElementById('eng-cb').innerText = cbStatus;
+                document.getElementById('eng-cb').className = `metric-val ${getCircuitBreakerClass(cbStatus)}`;
+                document.getElementById('eng-queue').innerText = queueSize;
+                document.getElementById('eng-queue').className = `metric-val ${getColorClass(queueSize, [100, 500])}`;
+
+                // Emergency Border Pulse
+                if (engineMode === 'EMERGENCY' || engineMode === 'CRITICAL') {
+                    document.body.classList.add('emergency-mode');
+                } else {
+                    document.body.classList.remove('emergency-mode');
+                }
+
+                // --- NEW RISK LEVEL CALCULATION LOGIC ---
+                const riskEl = document.getElementById('risk-level');
+
+                if (
+                  cbStatus === 'DEGRADED' ||
+                  engineMode === 'EMERGENCY' ||
+                  lastFailureRate > 0.6 ||
+                  rps > 2000 ||
+                  queueSize > 1000 ||
+                  heapUsage > 90 ||
+                  eventLoopLag > 200
+                ) {
+                  riskEl.innerText = 'CRITICAL';
+                  riskEl.className = 'stat-value color-red flashing';
+                }
+                else if (
+                  engineMode === 'CRITICAL' ||
+                  rps > 1200 ||
+                  queueSize > 400 ||
+                  lastFailureRate > 0.3 ||
+                  heapUsage > 80 ||
+                  eventLoopLag > 120
+                ) {
+                  riskEl.innerText = 'HIGH';
+                  riskEl.className = 'stat-value color-orange';
+                }
+                else if (
+                  rps > 500 ||
+                  queueSize > 100 ||
+                  heapUsage > 70 ||
+                  eventLoopLag > 70
+                ) {
+                  riskEl.innerText = 'MODERATE';
+                  riskEl.className = 'stat-value color-orange';
+                }
+                else {
+                  riskEl.innerText = 'LOW';
+                  riskEl.className = 'stat-value color-green';
+                }
+
+                // Update Charts
+                rpsHistory.push(parseFloat(rps));
+                rpsHistory.shift();
+                lagHistory.push(parseFloat(eventLoopLag));
+                lagHistory.shift();
+
+                rpsChart.update();
+                lagChart.update();
+
+            } catch (error) {
+                const connEl = document.getElementById('connection-status');
+                connEl.innerText = 'DISCONNECTED FROM CONTROL PLANE';
+                connEl.className = 'stat-value color-red flashing';
+                document.body.classList.remove('emergency-mode');
+            }
+        }
+
+        // --- 6. Live Logs Component ---
+        function addLog(status, latencyMs) {
+            logs.unshift({ time: getTimestamp(), status, latency: latencyMs });
+            if (logs.length > MAX_LOGS) logs.pop();
+        }
+
+        function renderLogs() {
+            const container = document.getElementById('log-console');
+            container.innerHTML = logs.map(log => {
+                let statusClass = 'status-200';
+                if (log.status === 429) statusClass = 'status-429';
+                else if (log.status >= 500) statusClass = 'status-500';
+                
+                return `
+                    <div class="log-entry ${statusClass}">
+                        <span>[${log.time}]</span>
+                        <span class="log-status">HTTP ${log.status}</span>
+                        <span>${log.latency}ms</span>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- 7. Upgraded Traffic Simulation Engine ---
+
+        /**
+         * Executes a single request to the API
+         */
+        async function fireSimulatedRequest() {
+            const startMs = Date.now();
+            try {
+                const response = await fetch(API_SIMULATE_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ payloadSize: 100, artificialDelayMs: 10 })
+                });
+                
+                if (response.ok) {
+                    injectionStats.success++;
+                } else {
+                    injectionStats.failed++;
+                }
+                
+                // Log a fraction of requests to keep UI smooth
+                if (Math.random() < 0.05 || injectionStats.total <= 200) {
+                    addLog(response.status, Date.now() - startMs);
+                }
+            } catch (err) {
+                injectionStats.failed++;
+                if (Math.random() < 0.05) addLog(503, Date.now() - startMs);
+            } finally {
+                injectionStats.completed++;
+            }
+        }
+
+        /**
+         * Master Batch Injector (Replaces Promise.all)
+         */
+        function simulateTraffic(count) {
+            // Clean any running jobs before starting a new one
+            if (injectionInterval) clearInterval(injectionInterval);
+            if (uiUpdateInterval) clearInterval(uiUpdateInterval);
+            
+            // Setup tracking variables
+            injectionStats = { total: count, sent: 0, completed: 0, success: 0, failed: 0 };
+            injectionQueue = Array(count).fill(1); // Fill queue with placeholders
+            injectionStartTime = Date.now();
+            lastFailureRate = 0; // Reset failure tracking on new run
+
+            // Lock UI Controls
+            document.querySelectorAll('.btn-group button:not(#btn-cancel)').forEach(b => b.disabled = true);
+            document.getElementById('btn-cancel').style.display = 'inline-block';
+            document.getElementById('sim-stats-container').style.display = 'block';
+            document.getElementById('sim-status').innerText = `Injecting ${count} requests into local queue...`;
+            
+            // 1. Start Batch Processor (40ms ticks)
+            injectionInterval = setInterval(() => {
+                // If there's work in the queue, process a batch
+                if (injectionQueue.length > 0) {
+                    const batchSize = Math.min(50, injectionQueue.length); // Max 50 reqs per tick
+                    const batch = injectionQueue.splice(0, batchSize);
+                    
+                    // Fire requests concurrently without waiting
+                    batch.forEach(() => {
+                        injectionStats.sent++;
+                        fireSimulatedRequest();
+                    });
+                } 
+                // If queue is empty AND all in-flight requests are resolved
+                else if (injectionStats.completed >= injectionStats.total) {
+                    finishInjection();
+                }
+            }, 40);
+
+            // 2. Start UI Synchronization (100ms ticks)
+            uiUpdateInterval = setInterval(updateInjectionUI, 100);
+        }
+
+        /**
+         * Real-Time UI Synchronization
+         */
+        function updateInjectionUI() {
+            const { total, sent, completed, success, failed } = injectionStats;
+            const pending = total - completed; // Items still waiting or in-flight
+            
+            // Calculate real-time Client RPS
+            const elapsedSeconds = (Date.now() - injectionStartTime) / 1000;
+            const currentRPS = elapsedSeconds > 0 ? Math.floor(completed / elapsedSeconds) : 0;
+            
+            // Keep Risk Engine aware of real-time failures dynamically
+            lastFailureRate = total > 0 ? (failed / total) : 0;
+            
+            // Safely Update DOM metrics
+            document.getElementById('stat-pending').innerText = pending;
+            document.getElementById('stat-sent').innerText = sent;
+            document.getElementById('stat-completed').innerText = completed;
+            document.getElementById('stat-success').innerText = success;
+            document.getElementById('stat-failed').innerText = failed;
+            document.getElementById('stat-rps').innerText = currentRPS;
+            
+            // Animate Progress Bar
+            const progressPercent = total > 0 ? (completed / total) * 100 : 0;
+            document.getElementById('sim-progress-bar').style.width = `${progressPercent}%`;
+
+            // Visual State Logic: Panel Pulsing Action
+            const panel = document.getElementById('simulation-panel');
+            if (pending > 0) {
+                panel.classList.add('panel-pulse');
+            } else {
+                panel.classList.remove('panel-pulse');
+            }
+
+            // Visual State Logic: Load Shedding Warning Badge
+            const successRate = success / (completed || 1);
+            const sheddingBadge = document.getElementById('shedding-warning');
+            if (completed > 20 && successRate < 0.70) {
+                sheddingBadge.style.display = 'block';
+            } else {
+                sheddingBadge.style.display = 'none';
+            }
+        }
+
+        /**
+         * Graceful Cancel / Abort Command
+         */
+        function cancelInjection() {
+            // Empty the pending queue to stop new fires
+            injectionQueue = []; 
+            
+            // Lock the total to what was already sent. 
+            // The injectionInterval will wait until in-flight requests resolve.
+            injectionStats.total = injectionStats.sent; 
+            
+            document.getElementById('sim-status').innerText = 'Injection aborted. Waiting for in-flight requests to settle...';
+        }
+
+        /**
+         * Cleanup and Finalize State
+         */
+        function finishInjection() {
+            clearInterval(injectionInterval);
+            injectionInterval = null;
+            
+            // Lock in final failure rate for the risk engine
+            lastFailureRate = injectionStats.total > 0 ? (injectionStats.failed / injectionStats.total) : 0;
+            
+            // Give in-flight metrics an extra slight delay to settle visually
+            setTimeout(() => {
+                clearInterval(uiUpdateInterval);
+                uiUpdateInterval = null;
+                
+                updateInjectionUI(); // Final UI paint
+                
+                // Unlock main controls
+                document.querySelectorAll('.btn-group button:not(#btn-cancel)').forEach(b => b.disabled = false);
+                document.getElementById('btn-cancel').style.display = 'none';
+                
+                // Print final result
+                const statusEl = document.getElementById('sim-status');
+                statusEl.innerText = `Simulation Complete: ${injectionStats.success} Succeeded | ${injectionStats.failed} Failed/Dropped`;
+                
+                // Ensure visual resets
+                document.getElementById('simulation-panel').classList.remove('panel-pulse');
+                renderLogs();
+            }, 500);
+        }
+
+        // --- 8. Initialization & Loops ---
+        setInterval(updateDashboard, 2000); // Poll infrastructure metrics
+        setInterval(renderLogs, 1000); // Decouple visual log rendering
+        updateDashboard(); // Run initial fetch immediately
+    </script>
+</body>
+</html>
+
+      
